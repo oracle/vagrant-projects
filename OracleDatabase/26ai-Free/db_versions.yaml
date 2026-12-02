@@ -1,0 +1,70 @@
+---
+# Oracle AI Database 26ai Free installer information
+#
+# Hierarchy is database version -> Oracle Linux version -> installer properties
+#
+# Oracle Linux 10 is supported for 23.26.2 and above only
+
+latest: '23.26.4'
+
+23.26.4:
+  '8':
+    download_url: 'https://download.oracle.com/otn-pub/otn_software/db-free/'
+    db_installer: 'oracle-ai-database-free-26ai-23.26.4-1.el8.x86_64.rpm'
+    sha256: '2d8e6e9e1a8b65b1f7f77295db4856a81262f9e77efe235ee3edd3f714e1bae1'
+  '9':
+    download_url: 'https://download.oracle.com/otn-pub/otn_software/db-free/'
+    db_installer: 'oracle-ai-database-free-26ai-23.26.4-1.el9.x86_64.rpm'
+    sha256: '6da5c76237f8034849da36cd8e8d5f51d750b7ae7ee89248979f29a0ed504b8b'
+  '10':
+    download_url: 'https://download.oracle.com/otn-pub/otn_software/db-free/'
+    db_installer: 'oracle-ai-database-free-26ai-23.26.4-1.el10.x86_64.rpm'
+    sha256: 'd8981e388a00e16daed4fdadf9418af4fa6605908df4c71746a7c2d2bd07fce4'
+
+23.26.3:
+  '8':
+    download_url: 'https://download.oracle.com/otn-pub/otn_software/db-free/'
+    db_installer: 'oracle-ai-database-free-26ai-23.26.3-1.el8.x86_64.rpm'
+    sha256: '879eb7ffc9c8c797dafc42974afaff7714c4069b27cc4adc0827291244f05d97'
+  '9':
+    download_url: 'https://download.oracle.com/otn-pub/otn_software/db-free/'
+    db_installer: 'oracle-ai-database-free-26ai-23.26.3-1.el9.x86_64.rpm'
+    sha256: '895fc9df794685b515c4ac83f104dbdfb657eb0e92c41e45c58302fb8fd53e44'
+  '10':
+    download_url: 'https://download.oracle.com/otn-pub/otn_software/db-free/'
+    db_installer: 'oracle-ai-database-free-26ai-23.26.3-1.el10.x86_64.rpm'
+    sha256: 'ddaae3565cdd1b9c0d6eb35f7c1ae630a83068dfbadf31fe7b1c6e169eaa5798'
+
+23.26.2:
+  '8':
+    download_url: 'https://download.oracle.com/otn-pub/otn_software/db-free/'
+    db_installer: 'oracle-ai-database-free-26ai-23.26.2-1.el8.x86_64.rpm'
+    sha256: '3ceb4ca6fdabf6de2003bbef6f65ee2ccb34065c42cebde03e88bb4dd1b0799f'
+  '9':
+    download_url: 'https://download.oracle.com/otn-pub/otn_software/db-free/'
+    db_installer: 'oracle-ai-database-free-26ai-23.26.2-1.el9.x86_64.rpm'
+    sha256: 'f3793ecbf9f182fd92f53d1134f2c113c082954c4efd5e573e2d9cba5182bc7e'
+  '10':
+    download_url: 'https://download.oracle.com/otn-pub/otn_software/db-free/'
+    db_installer: 'oracle-ai-database-free-26ai-23.26.2-1.el10.x86_64.rpm'
+    sha256: '8c0dcfde4074699be41c9286bf68cb202846a186227375994b61e21feb0c81b5'
+
+23.26.1:
+  '8':
+    download_url: 'https://download.oracle.com/otn-pub/otn_software/db-free/'
+    db_installer: 'oracle-ai-database-free-26ai-23.26.1-1.el8.x86_64.rpm'
+    sha256: '619cf9785e49bd19994c88449fc8d3935783fb801472d8db4b293f43a27aae25'
+  '9':
+    download_url: 'https://download.oracle.com/otn-pub/otn_software/db-free/'
+    db_installer: 'oracle-ai-database-free-26ai-23.26.1-1.el9.x86_64.rpm'
+    sha256: 'f30a4b847616c3081aa50e9de2efb6a7d42e93ba55258ae0a98744456cd23992'
+
+23.26.0:
+  '8':
+    download_url: 'https://download.oracle.com/otn-pub/otn_software/db-free/'
+    db_installer: 'oracle-ai-database-free-26ai-23.26.0-1.el8.x86_64.rpm'
+    sha256: 'ed94f878d8b53ba6c2ffdaa1b3cc05e63c95b8076edfbd91cc7834a4c089828b'
+  '9':
+    download_url: 'https://download.oracle.com/otn-pub/otn_software/db-free/'
+    db_installer: 'oracle-ai-database-free-26ai-23.26.0-1.el9.x86_64.rpm'
+    sha256: '4dbbda72e57951297aee67049da5a735ca8a00c606971290d5ff1ddd44d1deb8'

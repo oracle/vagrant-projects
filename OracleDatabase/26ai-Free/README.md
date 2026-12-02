@@ -1,6 +1,6 @@
 # oracle26ai-free-vagrant
 
-This Vagrant project provisions Oracle AI Database 26ai Free automatically, using Vagrant, an Oracle Linux 9 box and a shell script. By default, it installs the latest available version of the database software, but it can be configured to install any available version (see [Configuration](#configuration)).
+This Vagrant project provisions Oracle AI Database 26ai Free automatically, using Vagrant, an Oracle Linux 8, 9 or 10 box and a shell script. By default, it installs the latest version of the database software on Oracle Linux 9, but it can be configured to install any available database version on any supported Oracle Linux version (see [Configuration](#configuration)).
 
 ## Prerequisites
 
@@ -62,6 +62,7 @@ Parameters are considered in the following order (first one wins):
 ### VM parameters
 
 * `VM_NAME` (default: `oracle26ai-free-vagrant`): VM name.
+* `VM_OL_VERSION` (default: `9`): Oracle Linux version. Valid values are 8, 9 and 10.
 * `VM_MEMORY` (default: `2300`): Memory for the VM (in MB, 2300 MB is ~2.25 GB).
 * `VM_SYSTEM_TIMEZONE` (default: host time zone (if possible)): VM time zone.
   * The system time zone is used by the database for SYSDATE/SYSTIMESTAMP.
@@ -71,7 +72,7 @@ Parameters are considered in the following order (first one wins):
 
 ### Oracle database parameters
 
-* `VM_DB_VERSION` (default: `latest`): Database version to install. Must be one of the versions listed in the `db_versions.csv` file.
+* `VM_DB_VERSION` (default: `latest`): Database version to install. Must be one of the versions listed in the `db_versions.yaml` file. The first version available for Oracle Linux 10 is 23.26.2.
 * `VM_KEEP_DB_INSTALLER` (default: `false`): Save the database installer RPM file for reuse when VM is rebuilt.
 * `VM_ORACLE_CHARACTERSET` (default: `AL32UTF8`): Database character set.
 * `VM_LISTENER_PORT` (default: `1521`): Listener port.

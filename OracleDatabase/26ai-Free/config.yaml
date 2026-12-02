@@ -10,6 +10,9 @@
 # VM name
 #VM_NAME: 'oracle26ai-free-vagrant'
 
+# Oracle Linux version; valid values are 8, 9 and 10
+#VM_OL_VERSION: 9
+
 # Memory for the VM (in MB, 2300 MB is ~2.25 GB)
 #VM_MEMORY: 2300
 
@@ -20,7 +23,7 @@
 #VM_SYSTEM_TIMEZONE: ''
 
 # Database version to install; default is the latest available
-# Must be one of the versions listed in the db_versions.csv file
+# Must be one of the versions listed in the db_versions.yaml file
 #VM_DB_VERSION: 'latest'
 
 # Save database installer RPM file for reuse when VM is rebuilt

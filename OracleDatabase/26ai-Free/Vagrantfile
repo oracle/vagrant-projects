@@ -20,12 +20,11 @@ require 'yaml'
 # Vagrantfile API/syntax version. Don't touch unless you know what you're doing!
 VAGRANTFILE_API_VERSION = "2"
 
-# Box metadata location and box name
+# Box metadata location
 BOX_URL = "https://oracle.github.io/vagrant-projects/boxes"
-BOX_NAME = "oraclelinux/9"
 
 # UI object for printing information
-ui = Vagrant::UI::Prefixed.new(Vagrant::UI::Colored.new, "vagrant")
+UI = Vagrant::UI::Prefixed.new(Vagrant::UI::Colored.new, "vagrant")
 
 # Define constants
 Vagrant.configure(VAGRANTFILE_API_VERSION) do |config|
@@ -41,6 +40,9 @@ Vagrant.configure(VAGRANTFILE_API_VERSION) do |config|
   # VM name
   VM_NAME = default_s('VM_NAME', 'oracle26ai-free-vagrant')
 
+  # Oracle Linux version; valid values are 8, 9 and 10
+  VM_OL_VERSION = default_i('VM_OL_VERSION', 9)
+
   # Memory for the VM (in MB, 2300 MB is ~2.25 GB)
   VM_MEMORY = default_i('VM_MEMORY', 2300)
 
@@ -49,7 +51,7 @@ Vagrant.configure(VAGRANTFILE_API_VERSION) do |config|
   VM_SYSTEM_TIMEZONE = default_s('VM_SYSTEM_TIMEZONE', host_tz)
 
   # Database version to install; default is the latest available
-  # Must be one of the versions listed in the db_versions.csv file
+  # Must be one of the versions listed in the db_versions.yaml file
   VM_DB_VERSION = default_s('VM_DB_VERSION', 'latest')
 
   # Save database installer RPM file for reuse when VM is rebuilt
@@ -65,6 +67,37 @@ Vagrant.configure(VAGRANTFILE_API_VERSION) do |config|
   # If left blank, the password will be generated automatically
   # Database creation will fail if the password contains spaces or special characters
   VM_ORACLE_PWD = default_s('VM_ORACLE_PWD', '')
+end
+
+# Validate Oracle Linux and database versions
+Vagrant.configure(VAGRANTFILE_API_VERSION) do |config|
+  valid_ol_versions = [8, 9, 10]
+  db_versions_file = 'db_versions.yaml'
+
+  unless valid_ol_versions.include?(VM_OL_VERSION)
+    error_exit ["Invalid Oracle Linux version #{VM_OL_VERSION.to_s}",
+                "Valid VM_OL_VERSION values are #{valid_ol_versions.join(', ')}. Exiting."]
+  end
+
+  BOX_NAME = "oraclelinux/#{VM_OL_VERSION.to_s}"
+
+  unless (File.file?(db_versions_file) && File.readable?(db_versions_file))
+    error_exit ["Error reading #{db_versions_file}. Exiting."]
+  end
+
+  db_versions = YAML.safe_load_file(db_versions_file, freeze: true)
+
+  db_version = VM_DB_VERSION.downcase == 'latest' ? db_versions['latest'] : VM_DB_VERSION
+
+  unless (db_versions[db_version] && db_versions[db_version][VM_OL_VERSION.to_s])
+    error_exit ["Database version #{db_version} for Oracle Linux " \
+                "#{VM_OL_VERSION.to_s} not found in ",
+                "#{db_versions_file}. Exiting."]
+  end
+
+  DOWNLOAD_URL = db_versions[db_version][VM_OL_VERSION.to_s]['download_url']
+  DB_INSTALLER = db_versions[db_version][VM_OL_VERSION.to_s]['db_installer']
+  SHA256       = db_versions[db_version][VM_OL_VERSION.to_s]['sha256']
 end
 
 # Convenience methods
@@ -93,6 +126,13 @@ def host_tz
   end
 end
 
+def error_exit(msgs)
+  msgs.each do |msg|
+    UI.error msg
+  end
+  exit 1
+end
+
 Vagrant.configure(VAGRANTFILE_API_VERSION) do |config|
   config.vm.box = BOX_NAME
   config.vm.box_url = "#{BOX_URL}/#{BOX_NAME}.json"
@@ -109,11 +149,11 @@ Vagrant.configure(VAGRANTFILE_API_VERSION) do |config|
 
   # add proxy configuration from host env - optional
   if Vagrant.has_plugin?("vagrant-proxyconf")
-    ui.info "Getting Proxy Configuration from Host..."
+    UI.info "Getting Proxy Configuration from Host..."
     has_proxy = false
     ["http_proxy", "HTTP_PROXY"].each do |proxy_var|
       if proxy = ENV[proxy_var]
-        ui.info "HTTP proxy: " + proxy
+        UI.info "HTTP proxy: " + proxy
         config.proxy.http = proxy
         has_proxy = true
         break
@@ -122,7 +162,7 @@ Vagrant.configure(VAGRANTFILE_API_VERSION) do |config|
 
     ["https_proxy", "HTTPS_PROXY"].each do |proxy_var|
       if proxy = ENV[proxy_var]
-        ui.info "HTTPS proxy: " + proxy
+        UI.info "HTTPS proxy: " + proxy
         config.proxy.https = proxy
         has_proxy = true
         break
@@ -135,7 +175,7 @@ Vagrant.configure(VAGRANTFILE_API_VERSION) do |config|
       ["no_proxy", "NO_PROXY"].each do |proxy_var|
         if ENV[proxy_var]
           no_proxy = ENV[proxy_var]
-          ui.info "No proxy: " + no_proxy
+          UI.info "No proxy: " + no_proxy
           no_proxy += ","
           break
         end
@@ -145,7 +185,7 @@ Vagrant.configure(VAGRANTFILE_API_VERSION) do |config|
   else
     ["http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY"].each do |proxy_var|
       if ENV[proxy_var]
-        ui.warn 'To enable proxies in your VM, install the vagrant-proxyconf plugin'
+        UI.warn 'To enable proxies in your VM, install the vagrant-proxyconf plugin'
         break
       end
     end
@@ -162,8 +202,10 @@ Vagrant.configure(VAGRANTFILE_API_VERSION) do |config|
   config.vm.provision "shell", path: "scripts/install.sh", env:
     {
        "SYSTEM_TIMEZONE"     => VM_SYSTEM_TIMEZONE,
-       "DB_VERSION"          => VM_DB_VERSION,
        "KEEP_DB_INSTALLER"   => VM_KEEP_DB_INSTALLER,
+       "DOWNLOAD_URL"        => DOWNLOAD_URL,
+       "DB_INSTALLER"        => DB_INSTALLER,
+       "SHA256"              => SHA256,
        "ORACLE_CHARACTERSET" => VM_ORACLE_CHARACTERSET,
        "LISTENER_PORT"       => VM_LISTENER_PORT,
        "ORACLE_PWD"          => VM_ORACLE_PWD

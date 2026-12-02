@@ -16,40 +16,24 @@ set -Eeuo pipefail
 
 echo 'INSTALLER: Started up'
 
-# get version to install
-db_versions=/vagrant/db_versions.csv
-
-if [[ ! -f "${db_versions}" || ! -r "${db_versions}" ]]; then
-  echo "INSTALLER: Error reading ${db_versions}. Exiting."
-  exit 1
-fi
-
-version_record=$(grep "^${DB_VERSION,,}," "${db_versions}") || {
-  echo "INSTALLER: Version ${DB_VERSION} not found in ${db_versions}. Exiting."
-  exit 1
-}
-
-# shellcheck disable=SC2034
-IFS=',' read -r version baseurl db_installer sha256 <<< "${version_record}"
-
 # if the database installer exists, set parameter to keep it
 # otherwise, download it
-if [[ -f /vagrant/"${db_installer}" ]]; then
+if [[ -f /vagrant/"${DB_INSTALLER}" ]]; then
   KEEP_DB_INSTALLER='true'
 else
   echo 'INSTALLER: Downloading Oracle AI Database software'
-  curl -Ls -o /vagrant/"${db_installer}" "${baseurl}${db_installer}"
+  curl -Ls -o /vagrant/"${DB_INSTALLER}" "${DOWNLOAD_URL}${DB_INSTALLER}"
 fi
 
 # verify that database installer is valid
 echo 'INSTALLER: Verifying database installer file'
 
-if [[ $(sha256sum /vagrant/"${db_installer}" | awk '{print $1}') != "${sha256}" ]]; then
+if [[ $(sha256sum /vagrant/"${DB_INSTALLER}" | awk '{print $1}') != "${SHA256}" ]]; then
   cat << EOF
 
 INSTALLER: The database installer file is invalid.
            Destroy this VM (vagrant destroy) and delete the
-           ${db_installer}
+           ${DB_INSTALLER}
            file before running vagrant up again.
 
 EOF
@@ -88,10 +72,10 @@ EOF
 echo 'INSTALLER: Environment variables set'
 
 # Install Oracle
-dnf -y install /vagrant/"${db_installer}"
+dnf -y install /vagrant/"${DB_INSTALLER}"
 
 if [[ "${KEEP_DB_INSTALLER,,}" == 'false' ]]; then
-  rm -f /vagrant/"${db_installer}"
+  rm -f /vagrant/"${DB_INSTALLER}"
 fi
 
 echo 'INSTALLER: Oracle software installed'

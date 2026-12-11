@@ -1,6 +1,7 @@
 # Populate this manifest with the SHA-256 of each Oracle installer zip
-# before running `vagrant up`. The guest-side provisioner verifies the SHA-256
-# against these entries before extracting the zip into GI_HOME / DB_HOME.
+# before running `vagrant up`. The Vagrantfile verifies each zip against these
+# entries on the host before the VMs are built (first `vagrant up`, or
+# `vagrant provision`), so a truncated or wrong download fails fast.
 #
 # Example:
 #   sha256sum ORCL_software/LINUX.X64_213000_grid_home.zip

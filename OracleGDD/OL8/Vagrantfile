@@ -110,7 +110,7 @@ var_gsm_image  = params['env']['gsm_image']
 # -----------------------------------------------------------------
 if ( (var_provider_name != 'libvirt') and (var_provider_name != 'virtualbox') )
   puts "ERROR: 'provider' option can be 'libvirt' or 'virtualbox'" 
-  exit
+  exit 1
 else
   provider = (var_provider_name).to_sym
   puts "--------------------"
@@ -129,7 +129,7 @@ elsif var_provider_name == 'libvirt'
   ENV['VAGRANT_NO_PARALLEL'] = 'yes'
 else 
   puts "Not supported #{provider}, exiting..."
-  exit
+  exit 1
 end
 
 ## Storage Setup
@@ -172,75 +172,75 @@ end
 if !var_prefix_name.match? /\A[0-9a-zA-Z-]{1,14}\z/
   puts 'ERROR: prefix_name \'' + var_prefix_name + '\' option can be any combination'
   puts '  {1..13 chars} of lower and uppercase alphanumeric characters (a - z, A - Z, 0 - 9), and hyphen(-)'
-  exit
+  exit 1
 end
 
 if var_vm1_mem_size.to_i < 32768
   puts 'ERROR: vm1_mem_size option can not be less then 32 Gb'
-  exit
+  exit 1
 end
 
 if var_oradata_disk_size.to_i < 10
   puts 'ERROR: asm_disk_size option can not be less then 10 Gb'
-  exit
+  exit 1
 end
 
 if ( (var_network != 'hostonly') and (var_network != 'public') )
   puts "ERROR: network option can be 'public' or 'hostonly'"
-  exit
+  exit 1
 end
 if (var_provider_name == 'libvirt')
   if ( (var_network == 'public') and (var_bridge_nic.to_s.empty?))
     puts "ERROR: bridge_nic is empty"
-    exit
+    exit 1
   end
 end
 
 if var_network == 'public'
   if var_gateway.to_s.empty?
    puts "ERROR: Using public network gateway must be defined"
-   exit
+   exit 1
   end
   if var_netmask.to_s.empty?
     puts "ERROR: Using public network netmask must be defined"
-    exit
+    exit 1
   end
   if var_dns_public_ip.to_s.empty?
     puts "ERROR: Using public network var_dns_public_ip must be defined"
-    exit
+    exit 1
   end
 
   if ! var_netmask.is_ip?
     puts "ERROR: netmask is not a valid IP address"
-    exit
+    exit 1
   end
   if ! var_gateway.is_ip?
     puts "ERROR: gateway is not a valid IP address"
-    exit
+    exit 1
   end
   if ! var_dns_public_ip.is_ip?
     puts "ERROR: var_dns_public_ip is not a valid IP address"
-    exit
+    exit 1
   end
 end
 
 if ! var_vm1_public_ip.is_ip?
   puts 'ERROR: public_ip for host1 is not a valid IP address'
-  exit
+  exit 1
 end
 
 if var_root_password.to_s.empty?
  puts "ERROR: root_password is not defined"
- exit
+ exit 1
 end
 if var_sharding_secret.to_s.empty?
  puts "ERROR: sharding_secret is not defined"
- exit 
+ exit 1
 end
 
 if var_oradata_disk_num.to_i < 2
   puts 'ERROR: oradata_disk_num option can not be less then 2'
-  exit
+  exit 1
 end
 #------------------------------------------------------------------
 
@@ -300,14 +300,14 @@ if (Dir.glob("#{File.dirname(__FILE__)}/.vagrant/machines/#{var_vm1_name}/#{prov
   unless var_podman_registry_uri.to_s.empty?
     if var_podman_registry_user.to_s.empty?
      puts "ERROR: Username must be defined"
-     exit
+     exit 1
     end
   end
 
   unless var_podman_registry_user.to_s.empty?
     if var_podman_registry_password.to_s.empty?
      puts "ERROR: Password must be defined"
-     exit
+     exit 1
     end
   end
 end

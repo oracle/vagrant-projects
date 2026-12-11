@@ -43,7 +43,9 @@
 ORCL_software/LINUX.X64_213000_db_home.zip
 ```
 
-The `Vagrantfile` stops early if the installer is missing, if `db_installer.sha256` is missing, or if the configured zip has no matching checksum entry. During the guest install step, the project also verifies the zip's `cksum` CRC and byte count against `db_installer.sha256` before extracting it.
+The `Vagrantfile` stops early if the installer is missing, if `db_installer.sha256` is missing, or if the configured zip has no matching checksum entry. It also verifies the zip's SHA-256 against `db_installer.sha256` and checks that the file is a readable zip, so a truncated or wrong download fails on the host in seconds instead of inside the guest.
+
+Checksums are verified only when a command is about to provision: the first `vagrant up`, `vagrant provision`, or `vagrant up`/`vagrant reload` with `--provision`. `vagrant destroy`, `halt`, `status`, `ssh` and a `vagrant up` that restarts an already-built lab do not read the zips, so replacing a zip after the build (for example a newer OPatch, which Oracle always ships under the same `p6880880_<version>_<platform>.zip` name) does not block them. Refresh that zip's entry in `db_installer.sha256` before you build or provision again.
 
 ## 📦 Shared installer repository (`_ORCL_software/`)
 

@@ -140,6 +140,12 @@ OPatch shipped in the homes is too old to apply a modern RU — and add a SHA-25
 covers both homes and there is no separate Database RU. The GI home is patched in place at install time
 by `gridSetup.sh -applyRU`; the RDBMS home afterwards by `opatchauto`, before the GIMR is created.
 
+Checksums are verified only when a command is about to provision: the first `vagrant up`, `vagrant provision`,
+or `vagrant up`/`vagrant reload` with `--provision`. `vagrant destroy`, `halt`, `status`, `ssh` and a `vagrant
+up` that restarts an already-built lab do not read the zips, so replacing a zip after the build (for example a
+newer OPatch, which Oracle always ships under the same `p6880880_<version>_<platform>.zip` name) does not
+block them. Refresh that zip's entry in `db_installer.sha256` before you build or provision again.
+
 
 #### Virtualbox provider Example1 (Oracle FPP Server available on host-only Virtualbox network):
 

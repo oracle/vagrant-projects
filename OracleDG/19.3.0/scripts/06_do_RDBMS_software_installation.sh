@@ -5,8 +5,8 @@
 #
 # 06_do_RDBMS_software_installation.sh
 #   Extracts the Oracle Home zip into DB_HOME and runs the silent installer
-#   (software-only install). Verifies the installer against the project's
-#   db_installer.sha256 manifest before extraction.
+#   (software-only install). The installer was already verified against the
+#   project's db_installer.sha256 manifest on the host, by the Vagrantfile.
 #
 #   Runs as the oracle user.
 #------------------------------------------------------------------------------

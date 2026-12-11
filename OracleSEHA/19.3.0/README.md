@@ -65,6 +65,15 @@ The build is intentionally SEHA-only:
    sha256sum ORCL_software/p39036936_190000_Linux-x86-64.zip
    ```
 
+   Checksums are verified only when a command is about to provision: the first
+   `vagrant up`, `vagrant provision`, or `vagrant up`/`vagrant reload` with
+   `--provision`. `vagrant destroy`, `halt`, `status`, `ssh` and a `vagrant up`
+   that restarts an already-built lab do not read the zips, so replacing a zip
+   after the build (for example a newer OPatch, which Oracle always ships under
+   the same `p6880880_<version>_<platform>.zip` name) does not block them.
+   Refresh that zip's entry in `db_installer.sha256` before you build or
+   provision again.
+
    RU patching is part of the clean provisioning flow. The required OPatch is
    installed into each extracted GI and DB home, then the matching GI or DB RU is
    applied before the installers run; it does not patch an already-created

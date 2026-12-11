@@ -95,6 +95,15 @@ replacing the placeholder path with `/vagrant/...`:
     # Windows PowerShell:
     Get-FileHash -Algorithm SHA256 ORCL_software\LINUX.X64_2326100_db_home.zip
 
+Checksums are verified only when a command is about to provision: the first
+`vagrant up`, `vagrant provision`, or `vagrant up`/`vagrant reload` with
+`--provision`. `vagrant destroy`, `halt`, `status`, `ssh` and a `vagrant up`
+that restarts an already-built lab do not read the zips, so replacing a zip
+after the build (for example a newer OPatch, which Oracle always ships under
+the same `p6880880_<version>_<platform>.zip` name) does not block them.
+Refresh that zip's entry in `db_installer.sha256` before you build or
+provision again.
+
 ## Customization
 You can customize your Oracle environment by amending the parameters in the configuration file: "./config/vagrant.yml"
 The following can be customized:

@@ -140,6 +140,12 @@ home is patched in place at install time by `gridSetup.sh -applyRU`. Unlike 21c 
 separate RDBMS home on the FPP server — its GIMR is configured inline by `gridSetup.sh` — so the GI home is
 the only home patched here; the `db_software` zip is staged for `rhpctl import image`, not installed.
 
+Checksums are verified only when a command is about to provision: the first `vagrant up`, `vagrant provision`,
+or `vagrant up`/`vagrant reload` with `--provision`. `vagrant destroy`, `halt`, `status`, `ssh` and a `vagrant
+up` that restarts an already-built lab do not read the zips, so replacing a zip after the build (for example a
+newer OPatch, which Oracle always ships under the same `p6880880_<version>_<platform>.zip` name) does not
+block them. Refresh that zip's entry in `db_installer.sha256` before you build or provision again.
+
 
 #### Virtualbox provider Example1 (Oracle FPP Server available on host-only Virtualbox network):
 

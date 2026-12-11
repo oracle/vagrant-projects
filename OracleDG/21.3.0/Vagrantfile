@@ -207,8 +207,8 @@ def installer_fingerprint(zip_path, checksum_path, installer)
   "#{z.size}:#{z.mtime.to_i}:#{sha.downcase}"
 end
 
-# Verify the installer against the manifest, but pay the whole-file cksum read at
-# most once. Two layers of caching:
+# Verify the installer against the manifest, but pay the whole-file SHA-256 read
+# at most once. Two layers of caching:
 #   * ENV guard  — skip within a single process (Vagrant evaluates the Vagrantfile
 #     several times per command).
 #   * on-disk stamp — skip across separate 'vagrant up' invocations while neither
@@ -254,6 +254,35 @@ def verify_installer!(checksum_path, zip_path, installer, label)
     end
   end
   ENV[guard] = '1'
+end
+
+# Does this Vagrant command need the installer zips? Only the provisioners read
+# them, and they run when a VM is first built (`vagrant up` / `reload` of a
+# machine not yet provisioned) or when asked (`vagrant provision`,
+# `up|reload --provision[-with]`). Every other command (destroy, halt, status,
+# ssh, suspend, resume, or a plain `up` that just restarts a built lab) still
+# loads this Vagrantfile but never touches the zips, so a zip that changed or
+# was removed after the build must not block it. OPatch in particular is
+# re-released under the same p6880880 file name: dropping a newer one into
+# ORCL_software changes its SHA-256 without changing its name.
+def installers_needed?(machines, provider)
+  command = ARGV.find { |a| !a.start_with?('-') }
+  return true  if command == 'provision'
+  return false unless %w[up reload].include?(command)
+  return false if ARGV.include?('--no-provision')
+  return true  if ARGV.any? { |a| a.start_with?('--provision') } # --provision, --provision-with
+
+  # Plain up/reload: Vagrant provisions a machine unless its data dir holds a
+  # provisioning sentinel ("1.5:<machine id>" in action_provision) matching its
+  # id. Apply the same rule, so verification runs exactly when the build will.
+  dotdir = File.expand_path(ENV.fetch('VAGRANT_DOTFILE_PATH', '.vagrant'), __dir__)
+  machines.any? do |m|
+    data_dir = File.join(dotdir, 'machines', m.to_s, provider)
+    id_file  = File.join(data_dir, 'id')
+    sentinel = File.join(data_dir, 'action_provision')
+    !(File.file?(id_file) && File.file?(sentinel) &&
+      File.read(sentinel).strip == "1.5:#{File.read(id_file).strip}")
+  end
 end
 
 # --------------------------- Config load -------------------------------------
@@ -335,24 +364,9 @@ if var_cdb == true
   fatal "'env.pdb_password' is required when cdb=true" if var_pdb_password.to_s.empty?
 end
 
-zip_path = sw_zip(var_db_software)
-fatal "installer zip not found: #{zip_path}\n  Place the Oracle Database #{EXPECTED_DB_SOFTWARE_PREFIX[/\d+/]}* zip into ORCL_software/." unless File.exist?(zip_path)
-
 unless var_db_software.start_with?(EXPECTED_DB_SOFTWARE_PREFIX)
   fatal "'env.db_software' (#{var_db_software}) does not match this project (expected prefix: #{EXPECTED_DB_SOFTWARE_PREFIX})"
 end
-
-# Installer checksum manifest(s): each installer is verified against the shared
-# repo's db_installer.sha256 when that manifest lists it, else the project-local
-# db_installer.sha256 (see manifest_for) -- so a central and a local manifest can
-# be used together, entry by entry. Fail fast only if neither manifest exists.
-checksum_local   = File.expand_path('./db_installer.sha256', __dir__)
-checksum_central = File.join(SOFTWARE_REPO, 'db_installer.sha256')
-fatal "installer checksum manifest 'db_installer.sha256' not found in shared repo (#{SOFTWARE_REPO}) or project dir (#{__dir__})" unless File.exist?(checksum_local) || File.exist?(checksum_central)
-
-# Fail fast, before any VM boots: verify the base installer against the manifest
-# (crc + size + readable-zip), not just that an entry exists for it.
-verify_installer!(manifest_for(var_db_software), zip_path, var_db_software, 'base installer')
 
 # Both RU zips or neither: the opatch shipped inside the home is too old to apply
 # a modern RU, so a half-configured pair is a mistake worth failing on.
@@ -360,14 +374,33 @@ if var_opatch_software.empty? ^ var_db_ru_software.empty?
   fatal "'env.opatch_software' and 'env.db_ru_software' must be set together (opatch_software: '#{var_opatch_software}', db_ru_software: '#{var_db_ru_software}')"
 end
 
-# The RU pair is optional, but once configured it gets the same treatment as the
-# base installer: present on disk, and pinned in the checksum manifest.
-[var_opatch_software, var_db_ru_software].reject(&:empty?).each do |ru_zip|
-  ru_zip_path = sw_zip(ru_zip)
-  unless File.exist?(ru_zip_path)
-    fatal "patch zip not found: #{ru_zip_path}\n  Place it into ORCL_software/, or remove 'env.opatch_software' and 'env.db_ru_software' to install at base release."
+# Installer presence + checksum: only when this command will provision (see
+# installers_needed?), so destroy/halt/status/ssh never depend on the zips.
+if installers_needed?([:vm1, :vm2], var_provider_name)
+  zip_path = sw_zip(var_db_software)
+  fatal "installer zip not found: #{zip_path}\n  Place the Oracle Database #{EXPECTED_DB_SOFTWARE_PREFIX[/\d+/]}* zip into ORCL_software/." unless File.exist?(zip_path)
+
+  # Installer checksum manifest(s): each installer is verified against the shared
+  # repo's db_installer.sha256 when that manifest lists it, else the project-local
+  # db_installer.sha256 (see manifest_for) -- so a central and a local manifest can
+  # be used together, entry by entry. Fail fast only if neither manifest exists.
+  checksum_local   = File.expand_path('./db_installer.sha256', __dir__)
+  checksum_central = File.join(SOFTWARE_REPO, 'db_installer.sha256')
+  fatal "installer checksum manifest 'db_installer.sha256' not found in shared repo (#{SOFTWARE_REPO}) or project dir (#{__dir__})" unless File.exist?(checksum_local) || File.exist?(checksum_central)
+
+  # Fail fast, before any VM boots: verify the base installer against the manifest
+  # (SHA-256 + readable-zip), not just that an entry exists for it.
+  verify_installer!(manifest_for(var_db_software), zip_path, var_db_software, 'base installer')
+
+  # The RU pair is optional, but once configured it gets the same treatment as the
+  # base installer: present on disk, and pinned in the checksum manifest.
+  [var_opatch_software, var_db_ru_software].reject(&:empty?).each do |ru_zip|
+    ru_zip_path = sw_zip(ru_zip)
+    unless File.exist?(ru_zip_path)
+      fatal "patch zip not found: #{ru_zip_path}\n  Place it into ORCL_software/, or remove 'env.opatch_software' and 'env.db_ru_software' to install at base release."
+    end
+    verify_installer!(manifest_for(ru_zip), ru_zip_path, ru_zip, 'patch')
   end
-  verify_installer!(manifest_for(ru_zip), ru_zip_path, ru_zip, 'patch')
 end
 
 # --------------------------- Provider defaults -------------------------------

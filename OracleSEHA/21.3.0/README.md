@@ -106,7 +106,7 @@ Both nodes are always created.
 | Provider | Choose `virtualbox` or `libvirt` in [`config/vagrant.yml`](config/vagrant.yml) |
 | Vagrant plugins | The `Vagrantfile` auto-installs `vagrant-reload`, `vagrant-proxyconf`, and `vagrant-libvirt` when needed |
 | Oracle installers | Download the Oracle Database 21c installer zips (installed as **SE2**) from [Oracle](https://www.oracle.com/database/technologies/oracle21c-linux-downloads.html) under [`ORCL_software/`](ORCL_software/) |
-| Checksum manifest | [`db_installer.sha256`](db_installer.sha256) must contain POSIX `cksum` entries for both zips |
+| Checksum manifest | [`db_installer.sha256`](db_installer.sha256) must contain a SHA-256 entry for each zip |
 | libvirt networking | The code expects libvirt networks named `vgt-hostonly_network` and `vgt-private_network` |
 | libvirt file sharing | The project tree is mounted into guests via **NFS** at `/vagrant` |
 | Host sizing | Defaults are `8192` MB RAM and `2` vCPU per node, plus one `100G` `/u01` disk per node and `4 x 20G` shared ASM disks |
@@ -154,6 +154,8 @@ sha256sum ORCL_software/LINUX.X64_213000_db_home.zip
 > On **Windows PowerShell**, `sha256sum` is not available — use `Get-FileHash -Algorithm SHA256 ORCL_software\<zip>` instead (the digest is the `Hash` column; upper- or lower-case both match).
 
 Then update [`db_installer.sha256`](db_installer.sha256). The shipped examples use `/vagrant/<zipname>` in the second field, and the verifier matches on the basename.
+
+Checksums are verified only when a command is about to provision: the first `vagrant up`, `vagrant provision`, or `vagrant up`/`vagrant reload` with `--provision`. `vagrant destroy`, `halt`, `status`, `ssh` and a `vagrant up` that restarts an already-built lab do not read the zips, so replacing a zip after the build (for example a newer OPatch, which Oracle always ships under the same `p6880880_<version>_<platform>.zip` name) does not block them. Refresh that zip's entry in `db_installer.sha256` before you build or provision again.
 
 ## 🚀 Quick Start
 
@@ -362,9 +364,9 @@ Guidelines:
 | --- | --- |
 | [`Vagrantfile`](Vagrantfile) | VM definitions, validation, provider-specific wiring, env injection |
 | [`config/vagrant.yml`](config/vagrant.yml) | All configurable lab settings |
-| [`db_installer.sha256`](db_installer.sha256) | POSIX `cksum` manifest for GI and DB installer zips |
+| [`db_installer.sha256`](db_installer.sha256) | SHA-256 manifest for GI and DB installer zips |
 | [`scripts/setup.sh`](scripts/setup.sh) | Main orchestration entrypoint |
-| [`scripts/_common.sh`](scripts/_common.sh) | Shared strict-mode helpers, logging, checksum verification, device utilities |
+| [`scripts/_common.sh`](scripts/_common.sh) | Shared strict-mode helpers, logging, OPatch/RU patch helpers, device utilities |
 | [`scripts/`](scripts/) | Numbered provisioning stages from OS prep through DB validation |
 | [`scripts/00_configure_root_ssh.sh`](scripts/00_configure_root_ssh.sh) | Root SSH hardening toggle |
 | [`scripts/08_setup_user_equ.expect`](scripts/08_setup_user_equ.expect) | Secure `expect` driver for Oracle `sshUserSetup.sh` |

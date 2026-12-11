@@ -249,6 +249,35 @@ def verify_installer!(checksum_path, zip_path, installer, label)
   ENV[guard] = '1'
 end
 
+# Does this Vagrant command need the installer zips? Only the provisioners read
+# them, and they run when a VM is first built (`vagrant up` / `reload` of a
+# machine not yet provisioned) or when asked (`vagrant provision`,
+# `up|reload --provision[-with]`). Every other command (destroy, halt, status,
+# ssh, suspend, resume, or a plain `up` that just restarts a built lab) still
+# loads this Vagrantfile but never touches the zips, so a zip that changed or
+# was removed after the build must not block it. OPatch in particular is
+# re-released under the same p6880880 file name: dropping a newer one into
+# ORCL_software changes its SHA-256 without changing its name.
+def installers_needed?(machines, provider)
+  command = ARGV.find { |a| !a.start_with?('-') }
+  return true  if command == 'provision'
+  return false unless %w[up reload].include?(command)
+  return false if ARGV.include?('--no-provision')
+  return true  if ARGV.any? { |a| a.start_with?('--provision') } # --provision, --provision-with
+
+  # Plain up/reload: Vagrant provisions a machine unless its data dir holds a
+  # provisioning sentinel ("1.5:<machine id>" in action_provision) matching its
+  # id. Apply the same rule, so verification runs exactly when the build will.
+  dotdir = File.expand_path(ENV.fetch('VAGRANT_DOTFILE_PATH', '.vagrant'), __dir__)
+  machines.any? do |m|
+    data_dir = File.join(dotdir, 'machines', m.to_s, provider)
+    id_file  = File.join(data_dir, 'id')
+    sentinel = File.join(data_dir, 'action_provision')
+    !(File.file?(id_file) && File.file?(sentinel) &&
+      File.read(sentinel).strip == "1.5:#{File.read(id_file).strip}")
+  end
+end
+
 # --------------------------- Banner ------------------------------------------
 puts ""
 puts "-----------------------------------------------------------------"
@@ -317,7 +346,7 @@ var_sga_target      = params['env']['sga_target']
 # -----------------------------------------------------------------
 if ( (var_provider_name != 'libvirt') and (var_provider_name != 'virtualbox') )
   puts "ERROR: 'provider' option can be 'libvirt' or 'virtualbox'" 
-  exit
+  exit 1
 else
   provider = (var_provider_name).to_sym
   puts "--------------------"
@@ -336,7 +365,7 @@ elsif var_provider_name == 'libvirt'
   ENV['VAGRANT_NO_PARALLEL'] = 'yes'
 else 
   puts "Not supported #{provider}, exiting..."
-  exit
+  exit 1
 end
 
 ## Storage Setup
@@ -359,7 +388,7 @@ if var_provider_name == 'virtualbox'
 
   if ( (var_non_rotational != 'on') and (var_non_rotational != 'off') )
     puts 'ERROR: non_rotational option can be on or off'
-    exit
+    exit 1
   end
   if var_oradata_disk_path.to_s.empty?
     var_oradata_disk_path = "./"
@@ -383,12 +412,12 @@ end
 if !var_prefix_name.match? /\A[0-9a-zA-Z-]{1,14}\z/
   puts 'ERROR: prefix_name \'' + var_prefix_name + '\' option can be any combination'
   puts '  {1..13 chars} of lower and uppercase alphanumeric characters (a - z, A - Z, 0 - 9), and hyphen(-)'
-  exit
+  exit 1
 end
 
 if var_vm1_mem_size.to_i < 6144
   puts 'ERROR: vm1_mem_size option can not be less then 6 Gb'
-  exit
+  exit 1
 end
 
 if var_sga_target.to_s.empty?
@@ -399,139 +428,143 @@ var_hugepages = ((var_sga_target) * 1024 / 2048 * 1.05).to_i
 
 if var_oradata_disk_size.to_i < 10
   puts 'ERROR: asm_disk_size option can not be less then 10 Gb'
-  exit
+  exit 1
 end
 
 if ( (var_network != 'hostonly') and (var_network != 'public') )
   puts "ERROR: network option can be 'public' or 'hostonly'"
-  exit
+  exit 1
 end
 if (var_provider_name == 'libvirt')
   if ( (var_network == 'public') and (var_bridge_nic.to_s.empty?))
     puts "ERROR: bridge_nic is empty"
-    exit
+    exit 1
   end
 end
 
 if var_network == 'public'
   if var_gateway.to_s.empty?
    puts "ERROR: Using public network gateway must be defined"
-   exit
+   exit 1
   end
   if var_netmask.to_s.empty?
     puts "ERROR: Using public network netmask must be defined"
-    exit
+    exit 1
   end
   if var_dns_public_ip.to_s.empty?
     puts "ERROR: Using public network var_dns_public_ip must be defined"
-    exit
+    exit 1
   end
 
   if ! var_netmask.is_ip?
     puts "ERROR: netmask is not a valid IP address"
-    exit
+    exit 1
   end
   if ! var_gateway.is_ip?
     puts "ERROR: gateway is not a valid IP address"
-    exit
+    exit 1
   end
   if ! var_dns_public_ip.is_ip?
     puts "ERROR: var_dns_public_ip is not a valid IP address"
-    exit
+    exit 1
   end
 end
 
 if ! var_vm1_public_ip.is_ip?
   puts 'ERROR: public_ip for vm1 is not a valid IP address'
-  exit
+  exit 1
 end
 if ! var_vm1_private_ip.is_ip?
   puts 'ERROR: private_ip for vm1 is not a valid IP address'
-  exit
+  exit 1
 end
 
 if var_root_password.to_s.empty?
  puts "ERROR: root_password is not defined"
- exit
+ exit 1
 end
 if var_oracle_password.to_s.empty?
  puts "ERROR: oracle_password is not defined"
- exit 
+ exit 1
 end
 
 unless var_db_software.start_with?(EXPECTED_DB_SOFTWARE_PREFIX)
   puts "ERROR: db_software (#{var_db_software}) does not match this project (expected prefix: #{EXPECTED_DB_SOFTWARE_PREFIX})"
-  exit
+  exit 1
 end
-
-# Installer checksum manifest(s): each installer is verified against the shared
-# repo's db_installer.sha256 when that manifest lists it, else the project-local
-# db_installer.sha256 (see manifest_for) -- so a central and a local manifest can
-# be used together, entry by entry. Fail fast only if neither manifest exists.
-checksum_local   = File.expand_path('./db_installer.sha256', __dir__)
-checksum_central = File.join(SOFTWARE_REPO, 'db_installer.sha256')
-zip_path      = sw_zip(var_db_software)
-
-# Verify the base installer against the manifest (sha256 + readable-zip), not
-# just that the file exists — fail fast, before any VM boots.
-unless File.exist?(zip_path)
-  puts "ERROR: db_software does not exist: #{zip_path}"
-  puts "  Place the Oracle Database #{EXPECTED_DB_SOFTWARE_PREFIX[/\d+/]}* zip into ORCL_software/."
-  exit
-end
-unless File.exist?(checksum_local) || File.exist?(checksum_central)
-  puts "ERROR: installer checksum manifest 'db_installer.sha256' not found in shared repo (#{SOFTWARE_REPO}) or project dir (#{__dir__})"
-  exit
-end
-verify_installer!(manifest_for(var_db_software), zip_path, var_db_software, 'base installer')
 
 # Both RU zips or neither: the opatch shipped inside the home is too old to apply
 # a modern RU, so a half-configured pair is a mistake worth failing on.
 if var_opatch_software.empty? ^ var_db_ru_software.empty?
   puts "ERROR: 'env.opatch_software' and 'env.db_ru_software' must be set together " \
        "(opatch_software: '#{var_opatch_software}', db_ru_software: '#{var_db_ru_software}')"
-  exit
+  exit 1
 end
 
-# The RU pair is optional, but once configured it gets the same treatment as the
-# base installer: present on disk, and pinned in the checksum manifest.
-[var_opatch_software, var_db_ru_software].reject(&:empty?).each do |ru_zip|
-  ru_zip_path = sw_zip(ru_zip)
-  unless File.exist?(ru_zip_path)
-    puts "ERROR: patch zip not found: #{ru_zip_path}"
-    puts "  Place it into ORCL_software/, or remove 'env.opatch_software' and " \
-         "'env.db_ru_software' to install at base release."
-    exit
+# Installer presence + checksum: only when this command will provision (see
+# installers_needed?), so destroy/halt/status/ssh never depend on the zips.
+if installers_needed?([:vm1], var_provider_name)
+  # Installer checksum manifest(s): each installer is verified against the shared
+  # repo's db_installer.sha256 when that manifest lists it, else the project-local
+  # db_installer.sha256 (see manifest_for) -- so a central and a local manifest can
+  # be used together, entry by entry. Fail fast only if neither manifest exists.
+  checksum_local   = File.expand_path('./db_installer.sha256', __dir__)
+  checksum_central = File.join(SOFTWARE_REPO, 'db_installer.sha256')
+  zip_path      = sw_zip(var_db_software)
+
+  # Verify the base installer against the manifest (sha256 + readable-zip), not
+  # just that the file exists — fail fast, before any VM boots.
+  unless File.exist?(zip_path)
+    puts "ERROR: db_software does not exist: #{zip_path}"
+    puts "  Place the Oracle Database #{EXPECTED_DB_SOFTWARE_PREFIX[/\d+/]}* zip into ORCL_software/."
+    exit 1
   end
-  verify_installer!(manifest_for(ru_zip), ru_zip_path, ru_zip, 'patch')
-end
+  unless File.exist?(checksum_local) || File.exist?(checksum_central)
+    puts "ERROR: installer checksum manifest 'db_installer.sha256' not found in shared repo (#{SOFTWARE_REPO}) or project dir (#{__dir__})"
+    exit 1
+  end
+  verify_installer!(manifest_for(var_db_software), zip_path, var_db_software, 'base installer')
 
-# The source-DB password file must be staged under SDB_files/ before boot: the
-# True Cache instance copies it into the home as orapw<instance_name>. Check on
-# the HOST so a missing file fails fast, instead of after the full OS + software
-# install (08_TrueCache_setup.sh would otherwise error near the very end).
-sdb_pwfiles = Dir.glob(File.expand_path('./SDB_files/orapw*', __dir__))
-if sdb_pwfiles.empty?
-  puts "ERROR: no source-DB password file found under SDB_files/ (expected orapw<SID>)"
-  puts "  Copy the source database password file into SDB_files/ before 'vagrant up'"
-  puts "  (it is staged on the True Cache node as orapw#{var_instance_name})."
-  exit
+  # The RU pair is optional, but once configured it gets the same treatment as the
+  # base installer: present on disk, and pinned in the checksum manifest.
+  [var_opatch_software, var_db_ru_software].reject(&:empty?).each do |ru_zip|
+    ru_zip_path = sw_zip(ru_zip)
+    unless File.exist?(ru_zip_path)
+      puts "ERROR: patch zip not found: #{ru_zip_path}"
+      puts "  Place it into ORCL_software/, or remove 'env.opatch_software' and " \
+           "'env.db_ru_software' to install at base release."
+      exit 1
+    end
+    verify_installer!(manifest_for(ru_zip), ru_zip_path, ru_zip, 'patch')
+  end
+
+  # The source-DB password file must be staged under SDB_files/ before boot: the
+  # True Cache instance copies it into the home as orapw<instance_name>. Check on
+  # the HOST so a missing file fails fast, instead of after the full OS + software
+  # install (08_TrueCache_setup.sh would otherwise error near the very end).
+  sdb_pwfiles = Dir.glob(File.expand_path('./SDB_files/orapw*', __dir__))
+  if sdb_pwfiles.empty?
+    puts "ERROR: no source-DB password file found under SDB_files/ (expected orapw<SID>)"
+    puts "  Copy the source database password file into SDB_files/ before 'vagrant up'"
+    puts "  (it is staged on the True Cache node as orapw#{var_instance_name})."
+    exit 1
+  end
 end
 
 
 if var_oradata_disk_num.to_i < 2
   puts 'ERROR: oradata_disk_num option can not be less then 2'
-  exit
+  exit 1
 end
 
 
 if var_sdb_host_name.to_s.empty?
  puts "ERROR: sdb_host_name is not defined"
- exit
+ exit 1
 end
 if var_sdb_service_name.to_s.empty?
  puts "ERROR: sdb_service_name is not defined"
- exit
+ exit 1
 end
 
 if var_sdb_service_port.to_s.empty?
@@ -543,16 +576,11 @@ end
 
 if var_db_unique_name.to_s.empty?
  puts "ERROR: db_unique_name is not defined"
- exit
+ exit 1
 end
 if var_instance_name.to_s.empty?
  puts "ERROR: instance_name is not defined"
- exit
-end
-
-if var_instance_name.to_s.empty?
- puts "ERROR: instance_name is not defined"
- exit
+ exit 1
 end
 
 if var_fal_server.to_s.empty?

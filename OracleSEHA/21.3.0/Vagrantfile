@@ -78,7 +78,10 @@ puts ""
 
 # --------------------------- Helpers -----------------------------------------
 def fatal(msg)
-  warn "ERROR: #{msg}"
+  # NOTE: use $stderr.puts, not Kernel#warn. Vagrant evaluates the Vagrantfile
+  # with $VERBOSE = nil, which makes `warn` a silent no-op — so a `fatal` would
+  # exit 1 with no message and `vagrant up` would look like it does nothing.
+  $stderr.puts "ERROR: #{msg}"
   exit 1
 end
 
@@ -211,8 +214,8 @@ def installer_fingerprint(zip_path, checksum_path, installer)
   "#{z.size}:#{z.mtime.to_i}:#{sha.downcase}"
 end
 
-# Verify the installer against the manifest, but pay the whole-file cksum read at
-# most once. Two layers of caching:
+# Verify the installer against the manifest, but pay the whole-file SHA-256 read
+# at most once. Two layers of caching:
 #   * ENV guard  — skip within a single process (Vagrant evaluates the Vagrantfile
 #     several times per command).
 #   * on-disk stamp — skip across separate 'vagrant up' invocations while neither
@@ -258,6 +261,35 @@ def verify_installer!(checksum_path, zip_path, installer, label)
     end
   end
   ENV[guard] = '1'
+end
+
+# Does this Vagrant command need the installer zips? Only the provisioners read
+# them, and they run when a VM is first built (`vagrant up` / `reload` of a
+# machine not yet provisioned) or when asked (`vagrant provision`,
+# `up|reload --provision[-with]`). Every other command (destroy, halt, status,
+# ssh, suspend, resume, or a plain `up` that just restarts a built lab) still
+# loads this Vagrantfile but never touches the zips, so a zip that changed or
+# was removed after the build must not block it. OPatch in particular is
+# re-released under the same p6880880 file name: dropping a newer one into
+# ORCL_software changes its SHA-256 without changing its name.
+def installers_needed?(machines, provider)
+  command = ARGV.find { |a| !a.start_with?('-') }
+  return true  if command == 'provision'
+  return false unless %w[up reload].include?(command)
+  return false if ARGV.include?('--no-provision')
+  return true  if ARGV.any? { |a| a.start_with?('--provision') } # --provision, --provision-with
+
+  # Plain up/reload: Vagrant provisions a machine unless its data dir holds a
+  # provisioning sentinel ("1.5:<machine id>" in action_provision) matching its
+  # id. Apply the same rule, so verification runs exactly when the build will.
+  dotdir = File.expand_path(ENV.fetch('VAGRANT_DOTFILE_PATH', '.vagrant'), __dir__)
+  machines.any? do |m|
+    data_dir = File.join(dotdir, 'machines', m.to_s, provider)
+    id_file  = File.join(data_dir, 'id')
+    sentinel = File.join(data_dir, 'action_provision')
+    !(File.file?(id_file) && File.file?(sentinel) &&
+      File.read(sentinel).strip == "1.5:#{File.read(id_file).strip}")
+  end
 end
 
 # --------------------------- Config load -------------------------------------
@@ -379,12 +411,8 @@ end
 fatal "'env.pdb_name' is required"     if var_pdb_name.to_s.empty?
 fatal "'env.pdb_password' is required" if var_pdb_password.to_s.empty?
 
-# Installer presence + filename prefix + checksum manifest entry
-gi_zip_path = sw_zip(var_gi_software)
-db_zip_path = sw_zip(var_db_software)
-fatal "GI installer zip not found: #{gi_zip_path}\n  Place the Oracle 21c Grid Infrastructure zip into ORCL_software/." unless File.exist?(gi_zip_path)
-fatal "DB installer zip not found: #{db_zip_path}\n  Place the Oracle 21c Database zip into ORCL_software/."            unless File.exist?(db_zip_path)
-
+# Installer settings checks (config only: they do not read the zips, so they
+# run on every command)
 unless var_gi_software.start_with?(EXPECTED_GI_SOFTWARE_PREFIX)
   fatal "'env.gi_software' (#{var_gi_software}) does not match this project (expected prefix: #{EXPECTED_GI_SOFTWARE_PREFIX})"
 end
@@ -392,17 +420,26 @@ unless var_db_software.start_with?(EXPECTED_DB_SOFTWARE_PREFIX)
   fatal "'env.db_software' (#{var_db_software}) does not match this project (expected prefix: #{EXPECTED_DB_SOFTWARE_PREFIX})"
 end
 
-checksum_path = File.expand_path('./db_installer.sha256', __dir__)
-fatal "installer checksum file not found: #{checksum_path}" unless File.exist?(checksum_path)
-verify_installer!(checksum_path, gi_zip_path, var_gi_software, 'GI installer')
-verify_installer!(checksum_path, db_zip_path, var_db_software, 'DB installer')
+# Installer presence + checksum: only when this command will provision (see
+# installers_needed?), so destroy/halt/status/ssh never depend on the zips.
+if installers_needed?(ORESTART == true ? [:vm1] : [:vm1, :vm2], var_provider_name)
+  gi_zip_path = sw_zip(var_gi_software)
+  db_zip_path = sw_zip(var_db_software)
+  fatal "GI installer zip not found: #{gi_zip_path}\n  Place the Oracle 21c Grid Infrastructure zip into ORCL_software/." unless File.exist?(gi_zip_path)
+  fatal "DB installer zip not found: #{db_zip_path}\n  Place the Oracle 21c Database zip into ORCL_software/."            unless File.exist?(db_zip_path)
 
-# The RU pair is optional, but once configured it gets the same treatment as
-# the base installers: present on disk, and pinned in the checksum manifest.
-[var_opatch_software, var_gi_ru_software].reject(&:empty?).each do |ru_zip|
-  ru_zip_path = sw_zip(ru_zip)
-  fatal "patch zip not found: #{ru_zip_path}\n  Place it into ORCL_software/, or remove 'env.opatch_software' and 'env.gi_ru_software' to install at base release." unless File.exist?(ru_zip_path)
-  verify_installer!(checksum_path, ru_zip_path, ru_zip, 'patch')
+  checksum_path = File.expand_path('./db_installer.sha256', __dir__)
+  fatal "installer checksum file not found: #{checksum_path}" unless File.exist?(checksum_path)
+  verify_installer!(checksum_path, gi_zip_path, var_gi_software, 'GI installer')
+  verify_installer!(checksum_path, db_zip_path, var_db_software, 'DB installer')
+
+  # The RU pair is optional, but once configured it gets the same treatment as
+  # the base installers: present on disk, and pinned in the checksum manifest.
+  [var_opatch_software, var_gi_ru_software].reject(&:empty?).each do |ru_zip|
+    ru_zip_path = sw_zip(ru_zip)
+    fatal "patch zip not found: #{ru_zip_path}\n  Place it into ORCL_software/, or remove 'env.opatch_software' and 'env.gi_ru_software' to install at base release." unless File.exist?(ru_zip_path)
+    verify_installer!(checksum_path, ru_zip_path, ru_zip, 'patch')
+  end
 end
 
 # --------------------------- Provider setup ----------------------------------
